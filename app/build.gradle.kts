@@ -149,6 +149,8 @@ dependencies {
 
     implementation(libs.metrics.performance)
     implementation(libs.startup.runtime)
+    implementation(libs.androidx.tracing.api)
+    implementation(libs.androidx.tracing.wire)
     implementation(libs.profileinstaller)
 
     testImplementation(platform(libs.compose.bom))

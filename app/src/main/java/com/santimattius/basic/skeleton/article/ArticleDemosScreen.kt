@@ -16,47 +16,65 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 internal fun ArticleDemosScreen(
     cpu: CpuCancellationViewModel = viewModel(),
     dispatchers: DispatcherComparisonViewModel = viewModel(),
+    trace: CoroutineTraceViewModel = viewModel(),
 ) {
     val cpuState by cpu.run.state.collectAsStateWithLifecycle()
     val dispatcherState by dispatchers.state.collectAsStateWithLifecycle()
-    ArticleDemosContent(
-        cpuState = cpuState,
-        dispatcherState = dispatcherState,
-        onStartCpu = { if (!dispatchers.state.value.running) cpu.run.start(it) },
-        onCancelCpu = cpu.run::cancel,
-        onStartDispatcher = { if (cpu.run.state.value.canStart) dispatchers.start(it) },
-    )
-}
-
-@Composable
-private fun ArticleDemosContent(
-    cpuState: CpuRunState,
-    dispatcherState: DispatcherComparisonState,
-    onStartCpu: (Boolean) -> Unit,
-    onCancelCpu: () -> Unit,
-    onStartDispatcher: (DispatcherMode) -> Unit,
-) {
+    val traceState by trace.state.collectAsStateWithLifecycle()
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item { Text("CPU cancellation", style = MaterialTheme.typography.titleLarge) }
         item {
-            val canStart = cpuState.canStart && !dispatcherState.running
-            Button(onClick = { onStartCpu(false) }, enabled = canStart) { Text("Without checkpoints") }
-            Button(onClick = { onStartCpu(true) }, enabled = canStart) { Text("With checkpoints") }
-            Button(onClick = onCancelCpu, enabled = cpuState.canCancel) { Text("Cancel") }
-            Text(cpuState.text)
+            val canStart = cpuState.canStart && !dispatcherState.running && !traceState.recording
+            CpuControls(
+                state = cpuState.copy(canStart = canStart),
+                onStart = { if (!dispatchers.state.value.running && !trace.state.value.recording) cpu.run.start(it) },
+                onCancel = cpu.run::cancel,
+            )
         }
         item { Text("Dispatcher comparison", style = MaterialTheme.typography.titleLarge) }
         item {
-            DispatcherMode.entries.forEach { mode ->
-                Button(
-                    onClick = { onStartDispatcher(mode) },
-                    enabled = !dispatcherState.running && cpuState.canStart,
-                ) { Text(mode.label) }
-            }
-            Text(dispatcherState.text)
+            DispatcherControls(
+                state = dispatcherState,
+                enabled = cpuState.canStart && !traceState.recording,
+                onStart = { if (cpu.run.state.value.canStart && !trace.state.value.recording) dispatchers.start(it) },
+            )
+        }
+        item { Text("Coroutine tracing", style = MaterialTheme.typography.titleLarge) }
+        item {
+            TraceControls(
+                state = traceState,
+                enabled = cpuState.canStart && !dispatcherState.running,
+                onRecord = { if (cpu.run.state.value.canStart && !dispatchers.state.value.running) trace.record() },
+            )
         }
     }
+}
+
+@Composable
+private fun CpuControls(state: CpuRunState, onStart: (Boolean) -> Unit, onCancel: () -> Unit) {
+    Button(onClick = { onStart(false) }, enabled = state.canStart) { Text("Without checkpoints") }
+    Button(onClick = { onStart(true) }, enabled = state.canStart) { Text("With checkpoints") }
+    Button(onClick = onCancel, enabled = state.canCancel) { Text("Cancel") }
+    Text(state.text)
+}
+
+@Composable
+private fun DispatcherControls(
+    state: DispatcherComparisonState,
+    enabled: Boolean,
+    onStart: (DispatcherMode) -> Unit,
+) {
+    DispatcherMode.entries.forEach { mode ->
+        Button(onClick = { onStart(mode) }, enabled = enabled && !state.running) { Text(mode.label) }
+    }
+    Text(state.text)
+}
+
+@Composable
+private fun TraceControls(state: CoroutineTraceState, enabled: Boolean, onRecord: () -> Unit) {
+    Button(onClick = onRecord, enabled = enabled && !state.recording) { Text("Record fetch and parse") }
+    Text(state.text)
 }

@@ -28,7 +28,18 @@
             <meta-data
                 android:name="com.santimattius.basic.skeleton.storm.startup.StormInitializer"
                 android:value="androidx.startup" />
+            <meta-data
+                android:name="androidx.tracing.profiler.ConnectedProfilerTracingInitializer"
+                tools:node="remove" />
         </provider>
+
+        <!-- The article demo owns its trace driver; do not expose profiler entry points. -->
+        <receiver
+            android:name="androidx.tracing.profiler.ConnectedProfilerTracingEnabledReceiver"
+            tools:node="remove" />
+        <receiver
+            android:name="androidx.tracing.profiler.ConnectedProfilerTracingReceiver"
+            tools:node="remove" />
 
         <activity
             android:name=".MainActivity"

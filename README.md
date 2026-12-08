@@ -102,6 +102,20 @@ In **Article demos**, run **Default**, **IO**, and **IO limited to 2**, one at a
 
 Capture all three modes with the same system-trace settings. Find `article.dispatcher.default`, `article.dispatcher.io`, and `article.dispatcher.io.limited`; count how many slices overlap and check the reported peak. The limited view admits at most two blocking jobs at once. The other peaks vary by device and load. Both dispatchers can use `DefaultDispatcher-worker-*` threads: the label identifies the selected dispatcher, not the thread name, and the limited view is not an isolated thread pool.
 
+### Coroutine tracing and export
+
+1. Install `calmDebug`, open **Article demos**, and tap **Record fetch and parse**. The fake fetch suspends for 200 ms without network access, then parses a fixed payload on `Dispatchers.Default`. Wait for **Trace ready**; the file is available after the recording closes.
+2. Export the recording from the connected device:
+
+   ```bash
+   adb exec-out run-as com.santimattius.basic.skeleton cat no_backup/article-traces/article-coroutines.perfetto-trace > article-coroutines.perfetto-trace
+   ```
+
+   For `stormDebug`, use `com.santimattius.basic.skeleton.storm`. `run-as` requires a debuggable build. The app keeps only the latest completed recording at this path.
+3. Open the file at [ui.perfetto.dev](https://ui.perfetto.dev/). Search for `article.profile.load`, `article.profile.fetch`, and `article.profile.parse`. Follow the flow arrows across suspension and resumption; one coroutine can appear as several slices. Thread names alone don't identify the dispatcher.
+
+This is a standalone AndroidX in-process capture. It does not require starting a system trace, and does not include the scheduler tracks used in the first two demos.
+
 ## 🚦 Getting Started
 
 ### Prerequisites

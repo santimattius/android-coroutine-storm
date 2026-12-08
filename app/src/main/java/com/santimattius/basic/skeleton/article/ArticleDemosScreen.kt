@@ -13,23 +13,50 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 @Composable
-internal fun ArticleDemosScreen(model: CpuCancellationViewModel = viewModel()) {
-    val state by model.run.state.collectAsStateWithLifecycle()
-    ArticleDemosContent(state, model.run::start, model.run::cancel)
+internal fun ArticleDemosScreen(
+    cpu: CpuCancellationViewModel = viewModel(),
+    dispatchers: DispatcherComparisonViewModel = viewModel(),
+) {
+    val cpuState by cpu.run.state.collectAsStateWithLifecycle()
+    val dispatcherState by dispatchers.state.collectAsStateWithLifecycle()
+    ArticleDemosContent(
+        cpuState = cpuState,
+        dispatcherState = dispatcherState,
+        onStartCpu = { if (!dispatchers.state.value.running) cpu.run.start(it) },
+        onCancelCpu = cpu.run::cancel,
+        onStartDispatcher = { if (cpu.run.state.value.canStart) dispatchers.start(it) },
+    )
 }
 
 @Composable
-private fun ArticleDemosContent(state: CpuRunState, onStart: (Boolean) -> Unit, onCancel: () -> Unit) {
+private fun ArticleDemosContent(
+    cpuState: CpuRunState,
+    dispatcherState: DispatcherComparisonState,
+    onStartCpu: (Boolean) -> Unit,
+    onCancelCpu: () -> Unit,
+    onStartDispatcher: (DispatcherMode) -> Unit,
+) {
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item { Text("CPU cancellation", style = MaterialTheme.typography.titleLarge) }
         item {
-            Button(onClick = { onStart(false) }, enabled = state.canStart) { Text("Without checkpoints") }
-            Button(onClick = { onStart(true) }, enabled = state.canStart) { Text("With checkpoints") }
-            Button(onClick = onCancel, enabled = state.canCancel) { Text("Cancel") }
-            Text(state.text)
+            val canStart = cpuState.canStart && !dispatcherState.running
+            Button(onClick = { onStartCpu(false) }, enabled = canStart) { Text("Without checkpoints") }
+            Button(onClick = { onStartCpu(true) }, enabled = canStart) { Text("With checkpoints") }
+            Button(onClick = onCancelCpu, enabled = cpuState.canCancel) { Text("Cancel") }
+            Text(cpuState.text)
+        }
+        item { Text("Dispatcher comparison", style = MaterialTheme.typography.titleLarge) }
+        item {
+            DispatcherMode.entries.forEach { mode ->
+                Button(
+                    onClick = { onStartDispatcher(mode) },
+                    enabled = !dispatcherState.running && cpuState.canStart,
+                ) { Text(mode.label) }
+            }
+            Text(dispatcherState.text)
         }
     }
 }

@@ -96,6 +96,12 @@ In the **Article demos** tab, start **Without checkpoints** and tap **Cancel** w
 
 Use the same Perfetto system-trace settings as above. Find `article.cancel.request` on the main thread and the `article.cancel.unchecked` or `article.cancel.cooperative` slice on the worker. Record long enough for the unchecked worker to finish. Only compare complete worker slices that overlap the request. Check how much of the worker slice remains after the request and whether the app reports that the worker finished all chunks. The unchecked loop can keep working despite the request; the cooperative loop checks `ensureActive()` before each chunk. A checkpoint does not interrupt a chunk that is already executing.
 
+### Dispatcher comparison
+
+In **Article demos**, run **Default**, **IO**, and **IO limited to 2**, one at a time. Each mode submits 12 identical blocking jobs (`Thread.sleep(250)` simulates blocking I/O; it is not a suspending `delay`). Compare Default with IO to change only the dispatcher, then compare IO with its limited view to change only the cap. Default handles the blocking work here only as a contrast, not as a recommendation.
+
+Capture all three modes with the same system-trace settings. Find `article.dispatcher.default`, `article.dispatcher.io`, and `article.dispatcher.io.limited`; count how many slices overlap and check the reported peak. The limited view admits at most two blocking jobs at once. The other peaks vary by device and load. Both dispatchers can use `DefaultDispatcher-worker-*` threads: the label identifies the selected dispatcher, not the thread name, and the limited view is not an isolated thread pool.
+
 ## 🚦 Getting Started
 
 ### Prerequisites

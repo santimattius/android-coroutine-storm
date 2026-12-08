@@ -5,11 +5,11 @@
 [![AGP 9.2.1](https://img.shields.io/badge/AGP-9.2.1-blue.svg)](https://developer.android.com/build/releases/gradle-plugin)
 [![Kotlin 2.4.0](https://img.shields.io/badge/Kotlin-2.4.0-purple.svg)](https://kotlinlang.org/docs/whatsnew20.html)
 
-A hands-on PoC that demonstrates **coroutine storms**: what happens when an unbounded fan-out of coroutines floods `Dispatchers.Default`/`Dispatchers.IO` and starves the main thread of CPU cores, even though no coroutine ever touches the main thread directly. The project started from a production-ready Compose/Hilt skeleton and now ships the full storm lab described in [this Medium post]( ): live `queueDelay`/concurrency instrumentation, JankStats jank counting, an App Startup–driven storm, and a Macrobenchmark suite that measures the damage on a real device.
+A hands-on lab for the article *Depurar rendimiento en Android con Perfetto y corrutinas: empieza por la traza*. It lets you investigate whether a burst of CPU-bound coroutines competes with the main thread for CPU. Start with the [Perfetto walkthrough](#perfetto-walkthrough) to capture the workload and test that hypothesis.
 
 ## 🎯 What you can see and measure
 
-1. **Visible jank**: an infinite spin animation in Compose that stutters the moment you unleash an unbounded coroutine fan-out — and recovers instantly once the same work runs through a bounded (`Semaphore`-style) path.
+1. **Potential jank**: a spinning Compose animation gives you a visual reference while comparing unbounded fan-out and bounded concurrency. Whether frames are missed depends on the device and run.
 2. **Live instrumentation**: `queueDelay` (time a coroutine sits ready-but-unscheduled) and peak concurrency for both `Dispatchers.Default` and `Dispatchers.IO`, plus a running JankStats frame counter — all in `StormScreen`'s metrics panel.
 3. **Reproducible measurement**: a dedicated `:macrobenchmark` module comparing cold-start TTID and frame timings between the `calm` and `storm` product flavors.
 
@@ -61,10 +61,40 @@ Two product flavors control whether the storm fires automatically before the fir
 | `calm` | `false` | Baseline — no fan-out at startup. |
 | `storm` | `true` | `StormInitializer` fans out 2,000 coroutines onto `Dispatchers.Default` before `Application.onCreate()`. |
 
-Inside `StormScreen`, two buttons let you trigger the same comparison manually at any time:
+The **Storm** tab provides three manual workloads:
 
-- **❌ Unleash storm (unbounded)** — 2,000 coroutines launched directly on `Dispatchers.Default`. Watch the spin animation stutter and `queueDelay`/jank counters spike.
-- **✅ Run structured (bounded concurrency)** — the same amount of work, capped to a fixed worker pool, keeping the UI smooth.
+- **Unleash storm (unbounded)** — launches 2,000 coroutines on `Dispatchers.Default`.
+- **Run structured (bounded concurrency)** — processes the same items on `Dispatchers.IO` with a fixed number of worker coroutines.
+- **Run runtime parallel(concurrency = n)** — processes the items on `Dispatchers.IO` using the structured runtime's bounded `parallel` API.
+
+## Perfetto walkthrough
+
+**Question:** When an animation frame is late, was the main thread waiting for CPU while the workers were running?
+
+1. Install `calmDebug` with `./gradlew :app:installCalmDebug` and open the **Storm** tab. Use the debug build to explore the trace, not to report production timings.
+2. In [Perfetto UI](https://ui.perfetto.dev), follow the [Android recording guide](https://perfetto.dev/docs/getting-started/system-tracing). Enable CPU scheduling details, graphics and view Atrace categories, and app annotations for `com.santimattius.basic.skeleton` (the `calm` application ID).
+3. Record a few seconds of the idle animation, then tap **Unleash storm (unbounded)**. Capture **Run structured (bounded concurrency)** separately on the same device with the same settings. Wait for the previous workload to finish before starting another capture.
+4. If you find a late frame, inspect the main thread and `RenderThread` around it before looking at app markers. Check whether each thread was running, runnable but waiting for CPU, or blocked. Then correlate that interval with worker tracks and `structured.default.*` / `structured.io.*` slices. No late frame or no runnable wait means the capture does not show the proposed frame delay due to CPU contention.
+
+For a quick inventory of the longest recorded workload slices, run this in **Query (SQL)**:
+
+```sql
+SELECT name, dur / 1e6 AS duration_ms
+FROM slice
+WHERE dur > 0 AND name GLOB 'structured.*'
+ORDER BY dur DESC
+LIMIT 20;
+```
+
+Slice duration is elapsed time, not CPU time. If the query returns no rows, check that app annotations were captured and that the workload ran during the recording.
+
+This comparison changes both the dispatcher and the concurrency strategy; it does not isolate either. The Storm tab emits system-trace markers through the structured runtime's `AndroidTraceSink`.
+
+### CPU cancellation
+
+In the **Article demos** tab, start **Without checkpoints** and tap **Cancel** while the worker is running. Repeat with **With checkpoints**. Both runs use the same finite CPU workload on `Dispatchers.Default`. If the worker finishes before you tap, repeat; a completed run without a cancellation request is not a cancellation result.
+
+Use the same Perfetto system-trace settings as above. Find `article.cancel.request` on the main thread and the `article.cancel.unchecked` or `article.cancel.cooperative` slice on the worker. Record long enough for the unchecked worker to finish. Only compare complete worker slices that overlap the request. Check how much of the worker slice remains after the request and whether the app reports that the worker finished all chunks. The unchecked loop can keep working despite the request; the cooperative loop checks `ensureActive()` before each chunk. A checkpoint does not interrupt a chunk that is already executing.
 
 ## 🚦 Getting Started
 

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Icon
@@ -25,6 +26,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.metrics.performance.JankStats
+import com.santimattius.basic.skeleton.article.ArticleDemosScreen
 import com.santimattius.basic.skeleton.runtime.ui.RuntimeValidationScreen
 import com.santimattius.basic.skeleton.storm.instrumentation.StormMetrics
 import com.santimattius.basic.skeleton.storm.ui.StormScreen
@@ -79,6 +81,7 @@ class MainActivity : ComponentActivity() {
 private enum class MainTab(val label: String, val icon: ImageVector) {
     STORM("Storm", Icons.Filled.Bolt),
     RUNTIME("Runtime", Icons.Filled.CheckCircle),
+    ARTICLE("Article demos", Icons.AutoMirrored.Filled.List),
 }
 
 @Composable
@@ -111,6 +114,7 @@ fun MainScreen() {
             when (selectedTab) {
                 MainTab.STORM -> StormScreen()
                 MainTab.RUNTIME -> RuntimeValidationScreen()
+                MainTab.ARTICLE -> ArticleDemosScreen()
             }
         }
     }

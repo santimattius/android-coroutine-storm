@@ -17,20 +17,26 @@ internal fun ArticleDemosScreen(
     cpu: CpuCancellationViewModel = viewModel(),
     dispatchers: DispatcherComparisonViewModel = viewModel(),
     trace: CoroutineTraceViewModel = viewModel(),
+    overhead: TracingOverheadViewModel = viewModel(),
 ) {
     val cpuState by cpu.run.state.collectAsStateWithLifecycle()
     val dispatcherState by dispatchers.state.collectAsStateWithLifecycle()
     val traceState by trace.state.collectAsStateWithLifecycle()
+    val overheadState by overhead.state.collectAsStateWithLifecycle()
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item { Text("CPU cancellation", style = MaterialTheme.typography.titleLarge) }
         item {
-            val canStart = cpuState.canStart && !dispatcherState.running && !traceState.recording
+            val canStart = cpuState.canStart && !dispatcherState.running && !traceState.recording && !overheadState.running
             CpuControls(
                 state = cpuState.copy(canStart = canStart),
-                onStart = { if (!dispatchers.state.value.running && !trace.state.value.recording) cpu.run.start(it) },
+                onStart = {
+                    if (!dispatchers.state.value.running && !trace.state.value.recording && !overhead.state.value.running) {
+                        cpu.run.start(it)
+                    }
+                },
                 onCancel = cpu.run::cancel,
             )
         }
@@ -38,16 +44,36 @@ internal fun ArticleDemosScreen(
         item {
             DispatcherControls(
                 state = dispatcherState,
-                enabled = cpuState.canStart && !traceState.recording,
-                onStart = { if (cpu.run.state.value.canStart && !trace.state.value.recording) dispatchers.start(it) },
+                enabled = cpuState.canStart && !traceState.recording && !overheadState.running,
+                onStart = {
+                    if (cpu.run.state.value.canStart && !trace.state.value.recording && !overhead.state.value.running) {
+                        dispatchers.start(it)
+                    }
+                },
             )
         }
         item { Text("Coroutine tracing", style = MaterialTheme.typography.titleLarge) }
         item {
             TraceControls(
                 state = traceState,
-                enabled = cpuState.canStart && !dispatcherState.running,
-                onRecord = { if (cpu.run.state.value.canStart && !dispatchers.state.value.running) trace.record() },
+                enabled = cpuState.canStart && !dispatcherState.running && !overheadState.running,
+                onRecord = {
+                    if (cpu.run.state.value.canStart && !dispatchers.state.value.running && !overhead.state.value.running) {
+                        trace.record()
+                    }
+                },
+            )
+        }
+        item { Text("Tracing overhead", style = MaterialTheme.typography.titleLarge) }
+        item {
+            OverheadControls(
+                state = overheadState,
+                enabled = cpuState.canStart && !dispatcherState.running && !traceState.recording,
+                onStart = {
+                    if (cpu.run.state.value.canStart && !dispatchers.state.value.running && !trace.state.value.recording) {
+                        overhead.start()
+                    }
+                },
             )
         }
         item { Text("Recomposition tracing", style = MaterialTheme.typography.titleLarge) }
@@ -78,5 +104,11 @@ private fun DispatcherControls(
 @Composable
 private fun TraceControls(state: CoroutineTraceState, enabled: Boolean, onRecord: () -> Unit) {
     Button(onClick = onRecord, enabled = enabled && !state.recording) { Text("Record fetch and parse") }
+    Text(state.text)
+}
+
+@Composable
+private fun OverheadControls(state: TracingOverheadState, enabled: Boolean, onStart: () -> Unit) {
+    Button(onClick = onStart, enabled = enabled && !state.running) { Text("Measure section overhead") }
     Text(state.text)
 }

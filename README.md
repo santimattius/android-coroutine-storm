@@ -116,6 +116,12 @@ Capture all three modes with the same system-trace settings. Find `article.dispa
 
 This is a standalone AndroidX in-process capture. It does not require starting a system trace, and does not include the scheduler tracks used in the first two demos.
 
+### Tracing overhead
+
+In **Article demos → Tracing overhead**, tap **Measure section overhead**. The app times 20,000 empty `begin`/`end` sections (after 2,000 warm-up sections) in three modes: no tracing, `android.os.Trace`, and AndroidX Tracing 2.0 (`Tracer.trace`). The result appears on screen and in logcat under the `TracingOverhead` tag.
+
+The Tracing 2.0 sink discards its bytes, so its figure excludes disk I/O. `android.os.Trace` is cheap while no system trace is recording, so repeat the measurement with a Perfetto session that enables app annotations for `com.santimattius.basic.skeleton`; otherwise you compare a disabled tracer with an enabled one. Run it several times: the first runs include JIT warm-up. The loop is a tight micro-benchmark on a debug build, so read it as a relative comparison on one device, not as production cost. A much larger iteration count made Tracing 2.0 run out of memory in this loop, which is why the count is modest.
+
 ### Compose recomposition tracing
 
 The counter in **Article demos → Recomposition tracing** makes one state write per tap. `RecompositionCount` reads that same state during composition so the trace can link the write to the invalidated reader.

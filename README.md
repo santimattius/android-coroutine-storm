@@ -102,6 +102,47 @@ In **Article demos**, run **Default**, **IO**, and **IO limited to 2**, one at a
 
 Capture all three modes with the same system-trace settings. Find `article.dispatcher.default`, `article.dispatcher.io`, and `article.dispatcher.io.limited`; count how many slices overlap and check the reported peak. The limited view admits at most two blocking jobs at once. The other peaks vary by device and load. Both dispatchers can use `DefaultDispatcher-worker-*` threads: the label identifies the selected dispatcher, not the thread name, and the limited view is not an isolated thread pool.
 
+### Coroutine tracing and export
+
+1. Install `calmDebug`, open **Article demos**, and tap **Record fetch and parse**. The fake fetch suspends for 200 ms without network access, then parses a fixed payload on `Dispatchers.Default`. Wait for **Trace ready**; the file is available after the recording closes.
+2. Export the recording from the connected device:
+
+   ```bash
+   adb exec-out run-as com.santimattius.basic.skeleton cat no_backup/article-traces/article-coroutines.perfetto-trace > article-coroutines.perfetto-trace
+   ```
+
+   For `stormDebug`, use `com.santimattius.basic.skeleton.storm`. `run-as` requires a debuggable build. The app keeps only the latest completed recording at this path.
+3. Open the file at [ui.perfetto.dev](https://ui.perfetto.dev/). Search for `article.profile.load`, `article.profile.fetch`, and `article.profile.parse`. Follow the flow arrows across suspension and resumption; one coroutine can appear as several slices. Thread names alone don't identify the dispatcher.
+
+This is a standalone AndroidX in-process capture. It does not require starting a system trace, and does not include the scheduler tracks used in the first two demos.
+
+### Tracing overhead
+
+In **Article demos → Tracing overhead**, tap **Measure section overhead**. The app times 20,000 empty `begin`/`end` sections (after 2,000 warm-up sections) in three modes: no tracing, `android.os.Trace`, and AndroidX Tracing 2.0 (`Tracer.trace`). The result appears on screen and in logcat under the `TracingOverhead` tag.
+
+The Tracing 2.0 sink discards its bytes, so its figure excludes disk I/O. `android.os.Trace` is cheap while no system trace is recording, so repeat the measurement with a Perfetto session that enables app annotations for `com.santimattius.basic.skeleton`; otherwise you compare a disabled tracer with an enabled one. Run it several times: the first runs include JIT warm-up. The loop is a tight micro-benchmark on a debug build, so read it as a relative comparison on one device, not as production cost. A much larger iteration count made Tracing 2.0 run out of memory in this loop, which is why the count is modest.
+
+### Compose recomposition tracing
+
+The counter in **Article demos → Recomposition tracing** makes one state write per tap. `RecompositionCount` reads that same state during composition so the trace can link the write to the invalidated reader.
+
+1. Use a device with Android 10 (API 29) or newer. Install the opt-in debug build and open the counter:
+
+   ```bash
+   ./gradlew :app:installCalmDebug -ParticleRecompositionTracing=true
+   ```
+
+2. Download Google's [`record_recomposition_trace.py`](https://github.com/android/performance-samples/blob/main/RecompositionTracing/record_recomposition_trace.py) and run it with Python 3.10+ and `adb` on your PATH:
+
+   ```bash
+   python3 record_recomposition_trace.py -p com.santimattius.basic.skeleton -t 15 -o recomposition.zip
+   ```
+
+   If using `stormDebug`, use `com.santimattius.basic.skeleton.storm`. Wait for **Trace started**, then tap **Increment count** a few times.
+3. Open `recomposition.zip` in [Perfetto](https://ui.perfetto.dev), including the in-process track. Look for `RecompositionCount`, then select a state write to inspect its call stack and follow the flow arrow to the recomposition it caused. A system-only ZIP is not enough to see the state events.
+
+The flag adds Compose Runtime Tracing 1.13.1 to debug only. Its AAR requires API 24, so the flag raises the **debug build** minimum; recording still requires API 29. Install without the flag to return to regular debug. Release and benchmark keep their original Compose dependencies and have no profiler broadcast entry points. Recomposition traces add overhead; use them to investigate state changes, not to benchmark frame timing.
+
 ## 🚦 Getting Started
 
 ### Prerequisites

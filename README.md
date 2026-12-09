@@ -116,6 +116,27 @@ Capture all three modes with the same system-trace settings. Find `article.dispa
 
 This is a standalone AndroidX in-process capture. It does not require starting a system trace, and does not include the scheduler tracks used in the first two demos.
 
+### Compose recomposition tracing
+
+The counter in **Article demos → Recomposition tracing** makes one state write per tap. `RecompositionCount` reads that same state during composition so the trace can link the write to the invalidated reader.
+
+1. Use a device with Android 10 (API 29) or newer. Install the opt-in debug build and open the counter:
+
+   ```bash
+   ./gradlew :app:installCalmDebug -ParticleRecompositionTracing=true
+   ```
+
+2. Download Google's [`record_recomposition_trace.py`](https://github.com/android/performance-samples/blob/main/RecompositionTracing/record_recomposition_trace.py) and run it with Python 3.10+ and `adb` on your PATH:
+
+   ```bash
+   python3 record_recomposition_trace.py -p com.santimattius.basic.skeleton -t 15 -o recomposition.zip
+   ```
+
+   If using `stormDebug`, use `com.santimattius.basic.skeleton.storm`. Wait for **Trace started**, then tap **Increment count** a few times.
+3. Open `recomposition.zip` in [Perfetto](https://ui.perfetto.dev), including the in-process track. Look for `RecompositionCount`, then select a state write to inspect its call stack and follow the flow arrow to the recomposition it caused. A system-only ZIP is not enough to see the state events.
+
+The flag adds Compose Runtime Tracing 1.13.1 to debug only. Its AAR requires API 24, so the flag raises the **debug build** minimum; recording still requires API 29. Install without the flag to return to regular debug. Release and benchmark keep their original Compose dependencies and have no profiler broadcast entry points. Recomposition traces add overhead; use them to investigate state changes, not to benchmark frame timing.
+
 ## 🚦 Getting Started
 
 ### Prerequisites

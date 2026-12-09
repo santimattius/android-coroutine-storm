@@ -50,6 +50,8 @@ internal fun ArticleDemosScreen(
                 onRecord = { if (cpu.run.state.value.canStart && !dispatchers.state.value.running) trace.record() },
             )
         }
+        item { Text("Recomposition tracing", style = MaterialTheme.typography.titleLarge) }
+        item { RecompositionTracingDemo() }
     }
 }
 

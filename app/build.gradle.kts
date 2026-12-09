@@ -10,6 +10,8 @@ plugins {
     alias(libs.plugins.automattic.measure.builds)
 }
 
+val articleRecompositionTracing = providers.gradleProperty("articleRecompositionTracing").orNull == "true"
+
 android {
     namespace = "com.santimattius.basic.skeleton"
     compileSdk = extraString("target_sdk_version").toInt()
@@ -63,6 +65,14 @@ android {
             matchingFallbacks += "release"
         }
     }
+    sourceSets {
+        val noProfiler = "src/noProfilerTracing/AndroidManifest.xml"
+        getByName("release").manifest.srcFile(noProfiler)
+        getByName("benchmark").manifest.srcFile(noProfiler)
+        getByName("debug").manifest.srcFile(
+            if (articleRecompositionTracing) "src/recompositionTracing/AndroidManifest.xml" else noProfiler,
+        )
+    }
     testOptions {
         unitTests {
             isReturnDefaultValues = true
@@ -88,6 +98,13 @@ android {
         resources {
             excludes.add("/META-INF/{AL2.0,LGPL2.1}")
         }
+    }
+}
+
+androidComponents {
+    beforeVariants(selector().withBuildType("debug")) { variant ->
+        // Runtime Tracing's AAR requires API 24. Normal builds retain the project minimum.
+        if (articleRecompositionTracing) variant.minSdk = maxOf(variant.minSdk ?: 24, 24)
     }
 }
 
@@ -132,11 +149,15 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.bundles.compose)
     debugImplementation(libs.bundles.compose.debug)
+    if (articleRecompositionTracing) {
+        // Keep the baseline UI BOM: newer UI AARs require compileSdk 37.1.
+        debugImplementation(libs.compose.diagnostics.runtime)
+        debugImplementation(libs.compose.runtime.tracing)
+    }
 
     implementation(libs.bundles.coroutine)
     implementation(libs.structured.runtime)
     implementation(libs.structured.runtime.tracing)
-    implementation(libs.androidx.tracing.wire)
     testImplementation(libs.coroutine.test)
     testImplementation(libs.structured.runtime.test)
     implementation(libs.bundles.retrofit)
@@ -151,6 +172,8 @@ dependencies {
 
     implementation(libs.metrics.performance)
     implementation(libs.startup.runtime)
+    implementation(libs.androidx.tracing.api)
+    implementation(libs.androidx.tracing.wire)
     implementation(libs.profileinstaller)
 
     testImplementation(platform(libs.compose.bom))

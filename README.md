@@ -5,11 +5,11 @@
 [![AGP 9.2.1](https://img.shields.io/badge/AGP-9.2.1-blue.svg)](https://developer.android.com/build/releases/gradle-plugin)
 [![Kotlin 2.4.0](https://img.shields.io/badge/Kotlin-2.4.0-purple.svg)](https://kotlinlang.org/docs/whatsnew20.html)
 
-A hands-on PoC that demonstrates **coroutine storms**: what happens when an unbounded fan-out of coroutines floods `Dispatchers.Default`/`Dispatchers.IO` and starves the main thread of CPU cores, even though no coroutine ever touches the main thread directly. The project started from a production-ready Compose/Hilt skeleton and now ships the full storm lab described in [this Medium post]( ): live `queueDelay`/concurrency instrumentation, JankStats jank counting, an App Startup–driven storm, and a Macrobenchmark suite that measures the damage on a real device.
+A hands-on lab for the article *Depurar rendimiento en Android con Perfetto y corrutinas: empieza por la traza*. It lets you investigate whether a burst of CPU-bound coroutines competes with the main thread for CPU. Start with the [Perfetto walkthrough](#perfetto-walkthrough) to capture the workload and test that hypothesis.
 
 ## 🎯 What you can see and measure
 
-1. **Visible jank**: an infinite spin animation in Compose that stutters the moment you unleash an unbounded coroutine fan-out — and recovers instantly once the same work runs through a bounded (`Semaphore`-style) path.
+1. **Potential jank**: a spinning Compose animation gives you a visual reference while comparing unbounded fan-out and bounded concurrency. Whether frames are missed depends on the device and run.
 2. **Live instrumentation**: `queueDelay` (time a coroutine sits ready-but-unscheduled) and peak concurrency for both `Dispatchers.Default` and `Dispatchers.IO`, plus a running JankStats frame counter — all in `StormScreen`'s metrics panel.
 3. **Reproducible measurement**: a dedicated `:macrobenchmark` module comparing cold-start TTID and frame timings between the `calm` and `storm` product flavors.
 
@@ -61,10 +61,87 @@ Two product flavors control whether the storm fires automatically before the fir
 | `calm` | `false` | Baseline — no fan-out at startup. |
 | `storm` | `true` | `StormInitializer` fans out 2,000 coroutines onto `Dispatchers.Default` before `Application.onCreate()`. |
 
-Inside `StormScreen`, two buttons let you trigger the same comparison manually at any time:
+The **Storm** tab provides three manual workloads:
 
-- **❌ Unleash storm (unbounded)** — 2,000 coroutines launched directly on `Dispatchers.Default`. Watch the spin animation stutter and `queueDelay`/jank counters spike.
-- **✅ Run structured (bounded concurrency)** — the same amount of work, capped to a fixed worker pool, keeping the UI smooth.
+- **Unleash storm (unbounded)** — launches 2,000 coroutines on `Dispatchers.Default`.
+- **Run structured (bounded concurrency)** — processes the same items on `Dispatchers.IO` with a fixed number of worker coroutines.
+- **Run runtime parallel(concurrency = n)** — processes the items on `Dispatchers.IO` using the structured runtime's bounded `parallel` API.
+
+## Perfetto walkthrough
+
+**Question:** When an animation frame is late, was the main thread waiting for CPU while the workers were running?
+
+1. Install `calmDebug` with `./gradlew :app:installCalmDebug` and open the **Storm** tab. Use the debug build to explore the trace, not to report production timings.
+2. In [Perfetto UI](https://ui.perfetto.dev), follow the [Android recording guide](https://perfetto.dev/docs/getting-started/system-tracing). Enable CPU scheduling details, graphics and view Atrace categories, and app annotations for `com.santimattius.basic.skeleton` (the `calm` application ID).
+3. Record a few seconds of the idle animation, then tap **Unleash storm (unbounded)**. Capture **Run structured (bounded concurrency)** separately on the same device with the same settings. Wait for the previous workload to finish before starting another capture.
+4. If you find a late frame, inspect the main thread and `RenderThread` around it before looking at app markers. Check whether each thread was running, runnable but waiting for CPU, or blocked. Then correlate that interval with worker tracks and `structured.default.*` / `structured.io.*` slices. No late frame or no runnable wait means the capture does not show the proposed frame delay due to CPU contention.
+
+For a quick inventory of the longest recorded workload slices, run this in **Query (SQL)**:
+
+```sql
+SELECT name, dur / 1e6 AS duration_ms
+FROM slice
+WHERE dur > 0 AND name GLOB 'structured.*'
+ORDER BY dur DESC
+LIMIT 20;
+```
+
+Slice duration is elapsed time, not CPU time. If the query returns no rows, check that app annotations were captured and that the workload ran during the recording.
+
+This comparison changes both the dispatcher and the concurrency strategy; it does not isolate either. The Storm tab emits system-trace markers through the structured runtime's `AndroidTraceSink`.
+
+### CPU cancellation
+
+In the **Article demos** tab, start **Without checkpoints** and tap **Cancel** while the worker is running. Repeat with **With checkpoints**. Both runs use the same finite CPU workload on `Dispatchers.Default`. If the worker finishes before you tap, repeat; a completed run without a cancellation request is not a cancellation result.
+
+Use the same Perfetto system-trace settings as above. Find `article.cancel.request` on the main thread and the `article.cancel.unchecked` or `article.cancel.cooperative` slice on the worker. Record long enough for the unchecked worker to finish. Only compare complete worker slices that overlap the request. Check how much of the worker slice remains after the request and whether the app reports that the worker finished all chunks. The unchecked loop can keep working despite the request; the cooperative loop checks `ensureActive()` before each chunk. A checkpoint does not interrupt a chunk that is already executing.
+
+### Dispatcher comparison
+
+In **Article demos**, run **Default**, **IO**, and **IO limited to 2**, one at a time. Each mode submits 12 identical blocking jobs (`Thread.sleep(250)` simulates blocking I/O; it is not a suspending `delay`). Compare Default with IO to change only the dispatcher, then compare IO with its limited view to change only the cap. Default handles the blocking work here only as a contrast, not as a recommendation.
+
+Capture all three modes with the same system-trace settings. Find `article.dispatcher.default`, `article.dispatcher.io`, and `article.dispatcher.io.limited`; count how many slices overlap and check the reported peak. The limited view admits at most two blocking jobs at once. The other peaks vary by device and load. Both dispatchers can use `DefaultDispatcher-worker-*` threads: the label identifies the selected dispatcher, not the thread name, and the limited view is not an isolated thread pool.
+
+### Coroutine tracing and export
+
+1. Install `calmDebug`, open **Article demos**, and tap **Record fetch and parse**. The fake fetch suspends for 200 ms without network access, then parses a fixed payload on `Dispatchers.Default`. Wait for **Trace ready**; the file is available after the recording closes.
+2. Export the recording from the connected device:
+
+   ```bash
+   adb exec-out run-as com.santimattius.basic.skeleton cat no_backup/article-traces/article-coroutines.perfetto-trace > article-coroutines.perfetto-trace
+   ```
+
+   For `stormDebug`, use `com.santimattius.basic.skeleton.storm`. `run-as` requires a debuggable build. The app keeps only the latest completed recording at this path.
+3. Open the file at [ui.perfetto.dev](https://ui.perfetto.dev/). Search for `article.profile.load`, `article.profile.fetch`, and `article.profile.parse`. Follow the flow arrows across suspension and resumption; one coroutine can appear as several slices. Thread names alone don't identify the dispatcher.
+
+This is a standalone AndroidX in-process capture. It does not require starting a system trace, and does not include the scheduler tracks used in the first two demos.
+
+### Tracing overhead
+
+In **Article demos → Tracing overhead**, tap **Measure section overhead**. The app times 20,000 empty `begin`/`end` sections (after 2,000 warm-up sections) in three modes: no tracing, `android.os.Trace`, and AndroidX Tracing 2.0 (`Tracer.trace`). The result appears on screen and in logcat under the `TracingOverhead` tag.
+
+The Tracing 2.0 sink discards its bytes, so its figure excludes disk I/O. `android.os.Trace` is cheap while no system trace is recording, so repeat the measurement with a Perfetto session that enables app annotations for `com.santimattius.basic.skeleton`; otherwise you compare a disabled tracer with an enabled one. Run it several times: the first runs include JIT warm-up. The loop is a tight micro-benchmark on a debug build, so read it as a relative comparison on one device, not as production cost. A much larger iteration count made Tracing 2.0 run out of memory in this loop, which is why the count is modest.
+
+### Compose recomposition tracing
+
+The counter in **Article demos → Recomposition tracing** makes one state write per tap. `RecompositionCount` reads that same state during composition so the trace can link the write to the invalidated reader.
+
+1. Use a device with Android 10 (API 29) or newer. Install the opt-in debug build and open the counter:
+
+   ```bash
+   ./gradlew :app:installCalmDebug -ParticleRecompositionTracing=true
+   ```
+
+2. Download Google's [`record_recomposition_trace.py`](https://github.com/android/performance-samples/blob/main/RecompositionTracing/record_recomposition_trace.py) and run it with Python 3.10+ and `adb` on your PATH:
+
+   ```bash
+   python3 record_recomposition_trace.py -p com.santimattius.basic.skeleton -t 15 -o recomposition.zip
+   ```
+
+   If using `stormDebug`, use `com.santimattius.basic.skeleton.storm`. Wait for **Trace started**, then tap **Increment count** a few times.
+3. Open `recomposition.zip` in [Perfetto](https://ui.perfetto.dev), including the in-process track. Look for `RecompositionCount`, then select a state write to inspect its call stack and follow the flow arrow to the recomposition it caused. A system-only ZIP is not enough to see the state events.
+
+The flag adds Compose Runtime Tracing 1.13.1 to debug only. Its AAR requires API 24, so the flag raises the **debug build** minimum; recording still requires API 29. Install without the flag to return to regular debug. Release and benchmark keep their original Compose dependencies and have no profiler broadcast entry points. Recomposition traces add overhead; use them to investigate state changes, not to benchmark frame timing.
 
 ## 🚦 Getting Started
 

@@ -21,11 +21,12 @@ lifecycle = "2.11.0"
 retrofit = "3.0.0"
 okHttp = "5.4.0"
 coroutine = "1.11.0"
+androidxTracing = "2.0.5"
+composeTracingRuntime = "1.13.1"
 gson = "2.14.0"
 hilt = "2.60"
 hiltCompose = "1.4.0"
 coil = "2.7.0"
-androidxTracing = "2.0.5"
 structuredRuntime = "0.1.0-RC01"
 
 # Testing
@@ -59,6 +60,11 @@ mockwebserver = { module = "com.squareup.okhttp3:mockwebserver", version.ref = "
 gson_core = { module = "com.google.code.gson:gson", version.ref = "gson" }
 # Coil
 coil_core = { module = "io.coil-kt:coil-compose", version.ref = "coil" }
+# In-process Perfetto tracing
+compose-diagnostics-runtime = { module = "androidx.compose.runtime:runtime", version.ref = "composeTracingRuntime" }
+compose-runtime-tracing = { module = "androidx.compose.runtime:runtime-tracing", version.ref = "composeTracingRuntime" }
+androidx-tracing-api = { module = "androidx.tracing:tracing", version.ref = "androidxTracing" }
+androidx-tracing-wire = { module = "androidx.tracing:tracing-wire", version.ref = "androidxTracing" }
 # Coroutines
 coroutine_core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutine" }
 coroutine_android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutine" }
@@ -67,8 +73,6 @@ coroutine_test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", ver
 structured_runtime = { module = "io.github.santimattius:structured-coroutines-runtime", version.ref = "structuredRuntime" }
 structured_runtime_test = { module = "io.github.santimattius:structured-coroutines-runtime-test", version.ref = "structuredRuntime" }
 structured_runtime_tracing = { module = "io.github.santimattius:structured-coroutines-runtime-tracing", version.ref = "structuredRuntime" }
-# androidx.tracing driver (owns the in-process Perfetto file that PerfettoTraceSink writes to)
-androidx_tracing_wire = { module = "androidx.tracing:tracing-wire", version.ref = "androidxTracing" }
 # Hilt
 hilt_android = { module = "com.google.dagger:hilt-android", version.ref = "hilt" }
 hilt_compiler = { module = "com.google.dagger:hilt-compiler", version.ref = "hilt" }

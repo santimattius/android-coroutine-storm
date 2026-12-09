@@ -7,16 +7,32 @@
 
 A hands-on lab for the article *Depurar rendimiento en Android con Perfetto y corrutinas: empieza por la traza*. It lets you investigate whether a burst of CPU-bound coroutines competes with the main thread for CPU. Start with the [Perfetto walkthrough](#perfetto-walkthrough) to capture the workload and test that hypothesis.
 
+## 📱 What's in the app
+
+The app has three tabs, each backed by its own package:
+
+| Tab | Package | What it shows |
+| :--- | :--- | :--- |
+| **Storm** | `storm/` | Unbounded vs. bounded fan-out with live `queueDelay`, peak concurrency and JankStats metrics. See [Coroutine Storm Lab](#-coroutine-storm-lab). |
+| **Runtime** | `runtime/` | A validation suite for the `structured-coroutines` runtime `0.1.0-RC01`. **Run all validations** executes every case and reports PASS / FAIL / TOTAL. |
+| **Article demos** | `article/` | Small, focused Perfetto experiments: [CPU cancellation](#cpu-cancellation), [dispatcher comparison](#dispatcher-comparison), [coroutine tracing and export](#coroutine-tracing-and-export), [tracing overhead](#tracing-overhead) and [Compose recomposition tracing](#compose-recomposition-tracing). |
+
+The **Runtime** tab groups its cases by area: interop, cancellation, parallelism, server patterns, dispatchers, tracing, tracing diagnostics, state and lifecycle. All dispatching goes through an injected `DispatcherProvider`, so the same logic runs on a device and in JVM unit tests with virtual time.
+
 ## 🎯 What you can see and measure
 
 1. **Potential jank**: a spinning Compose animation gives you a visual reference while comparing unbounded fan-out and bounded concurrency. Whether frames are missed depends on the device and run.
 2. **Live instrumentation**: `queueDelay` (time a coroutine sits ready-but-unscheduled) and peak concurrency for both `Dispatchers.Default` and `Dispatchers.IO`, plus a running JankStats frame counter — all in `StormScreen`'s metrics panel.
 3. **Reproducible measurement**: a dedicated `:macrobenchmark` module comparing cold-start TTID and frame timings between the `calm` and `storm` product flavors.
+4. **Trace-driven investigation**: the Article demos produce Perfetto slices you can inspect for cancellation latency, dispatcher behavior, suspension flows, tracing cost and recomposition causes.
 
 ## 🚀 Key Features
 
 - **Modern Tech Stack**: Jetpack Compose, Hilt, Coroutines, and Flow.
 - **Coroutine Storm Lab**: `InstrumentedDispatcher`, `StormLab` (unbounded vs. bounded fan-out), and a live `StormMetrics` panel — see [Coroutine Storm Lab](#-coroutine-storm-lab) below.
+- **Structured Runtime Validation**: a **Runtime** tab that runs the `structured-coroutines-runtime` validation suite on device, with the same cases covered by JVM unit tests.
+- **Perfetto Article Demos**: an **Article demos** tab with cancellation, dispatcher, coroutine-tracing, overhead and recomposition experiments — see the [Perfetto walkthrough](#perfetto-walkthrough).
+- **System + In-process Tracing**: dispatch slices go to the system trace through `AndroidTraceSink` and, optionally, to an in-process Perfetto file through `PerfettoTraceSink` (`androidx.tracing`).
 - **App Startup Integration**: an `androidx.startup` `Initializer` reproduces the storm before the first frame, gated by build flavor for reproducible benchmarking.
 - **Macrobenchmark Suite**: `StartupTimingMetric`/`FrameTimingMetric` comparisons between `calm` and `storm` builds.
 - **Built-in Quality Control**: Detekt for static analysis (zero-issues gate) and Jacoco for code coverage.
@@ -36,17 +52,25 @@ A hands-on lab for the article *Depurar rendimiento en Android con Perfetto y co
 ├── app/
 │   ├── src/main/java/com/santimattius/basic/skeleton/
 │   │   ├── storm/
-│   │   │   ├── instrumentation/  # InstrumentedDispatcher, JankReporter, StormMetrics
+│   │   │   ├── instrumentation/  # InstrumentedDispatcher, JankReporter, StormMetrics, StormTracing (trace sinks)
 │   │   │   ├── lab/              # StormLab: unbounded (❌) vs. bounded (✅) fan-out
 │   │   │   ├── startup/          # StormInitializer (androidx.startup)
 │   │   │   ├── di/               # AppScope qualifier, StormModule, StormEntryPoint
 │   │   │   └── ui/               # StormScreen, StormViewModel
-│   │   └── MainActivity.kt       # Hosts StormScreen + JankStats tracking
-│   ├── src/test/                 # Unit tests for InstrumentedDispatcher/StormLab (real dispatchers)
-│   ├── src/androidTest/          # Hilt EntryPoint androidTest
+│   │   ├── runtime/
+│   │   │   ├── validation/       # ValidationSuite + cancellation, parallelism, dispatcher, tracing, state, lifecycle cases
+│   │   │   ├── model/            # ValidationCase / ValidationRow / ValidationStatus
+│   │   │   ├── di/               # RuntimeModule (DispatcherProvider)
+│   │   │   └── ui/               # RuntimeValidationScreen, RuntimeValidationViewModel
+│   │   ├── article/              # Perfetto demos: CPU cancellation, dispatcher comparison, trace export,
+│   │   │                         #   tracing overhead, recomposition tracing, ArticleDemosScreen
+│   │   └── MainActivity.kt       # Hosts the Storm / Runtime / Article demos tabs + JankStats tracking
+│   ├── src/test/                 # Unit tests: storm instrumentation, runtime validations, article demos
+│   ├── src/androidTest/          # Hilt EntryPoint and recomposition-tracing androidTest
 │   └── build.gradle.kts          # calm/storm flavors, benchmark build type
 ├── macrobenchmark/                # com.android.test module: StartupBenchmark, FrameTimingBenchmark
 ├── config/                        # Detekt configuration
+├── docs/                          # poc-coroutine-storm.md (original PoC write-up)
 ├── gradle/
 │   └── libs.versions.toml         # Centralized dependency management
 └── plugins/                        # Custom build plugins
@@ -88,7 +112,7 @@ LIMIT 20;
 
 Slice duration is elapsed time, not CPU time. If the query returns no rows, check that app annotations were captured and that the workload ran during the recording.
 
-This comparison changes both the dispatcher and the concurrency strategy; it does not isolate either. The Storm tab emits system-trace markers through the structured runtime's `AndroidTraceSink`.
+This comparison changes both the dispatcher and the concurrency strategy; it does not isolate either. The Storm tab emits system-trace markers through the structured runtime's `AndroidTraceSink`; `StormPerfettoTracing` can additionally write the same events to an in-process Perfetto file through `PerfettoTraceSink`.
 
 ### CPU cancellation
 
@@ -163,7 +187,7 @@ Run project-wide quality checks:
 ./gradlew check
 ```
 
-Execute unit tests (TDD-covered: `InstrumentedDispatcher`, `StormLab.structured`'s concurrency bound, `StormMetrics`, `JankReporter`):
+Execute unit tests (covers `InstrumentedDispatcher`, `StormLab.structured`'s concurrency bound, `StormMetrics`, `JankReporter`, the runtime `ValidationSuite`, and the Article demos' cancellation, dispatcher, trace-export and overhead logic):
 ```bash
 ./gradlew test
 ```
@@ -216,6 +240,8 @@ The project uses the `secrets-gradle-plugin`. To define API keys or sensitive da
 | **UI** | Jetpack Compose (BOM), Material 3, Coil |
 | **DI** | Hilt |
 | **Async** | Coroutines, Flow |
+| **Structured runtime** | `io.github.santimattius:structured-coroutines-runtime` (`0.1.0-RC01`), `-runtime-tracing`, `-runtime-test` |
+| **Tracing** | `androidx.tracing` (`tracing`, `tracing-wire`); Compose Runtime Tracing for the opt-in recomposition demo |
 | **Networking** | Retrofit, Gson, OkHttp |
 | **Coroutine Storm Lab** | `androidx.metrics:metrics-performance` (JankStats), `androidx.startup:startup-runtime`, `androidx.profileinstaller:profileinstaller` |
 | **Benchmarking** | `androidx.benchmark:benchmark-macro-junit4`, `androidx.test.uiautomator` |

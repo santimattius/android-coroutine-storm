@@ -157,6 +157,7 @@ dependencies {
 
     implementation(libs.bundles.coroutine)
     implementation(libs.structured.runtime)
+    implementation(libs.structured.runtime.tracing)
     testImplementation(libs.coroutine.test)
     testImplementation(libs.structured.runtime.test)
     implementation(libs.bundles.retrofit)

@@ -72,6 +72,7 @@ coroutine_test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", ver
 # Structured Coroutines runtime (published independently on Maven Central)
 structured_runtime = { module = "io.github.santimattius:structured-coroutines-runtime", version.ref = "structuredRuntime" }
 structured_runtime_test = { module = "io.github.santimattius:structured-coroutines-runtime-test", version.ref = "structuredRuntime" }
+structured_runtime_tracing = { module = "io.github.santimattius:structured-coroutines-runtime-tracing", version.ref = "structuredRuntime" }
 # Hilt
 hilt_android = { module = "com.google.dagger:hilt-android", version.ref = "hilt" }
 hilt_compiler = { module = "com.google.dagger:hilt-compiler", version.ref = "hilt" }

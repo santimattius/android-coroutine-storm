@@ -29,11 +29,17 @@ internal fun ArticleDemosScreen(
     ) {
         item { Text("CPU cancellation", style = MaterialTheme.typography.titleLarge) }
         item {
-            val canStart = cpuState.canStart && !dispatcherState.running && !traceState.recording && !overheadState.running
+            val canStart = cpuState.canStart &&
+                !dispatcherState.running &&
+                !traceState.recording &&
+                !overheadState.running
             CpuControls(
                 state = cpuState.copy(canStart = canStart),
                 onStart = {
-                    if (!dispatchers.state.value.running && !trace.state.value.recording && !overhead.state.value.running) {
+                    if (!dispatchers.state.value.running &&
+                        !trace.state.value.recording &&
+                        !overhead.state.value.running
+                    ) {
                         cpu.run.start(it)
                     }
                 },
@@ -58,7 +64,10 @@ internal fun ArticleDemosScreen(
                 state = traceState,
                 enabled = cpuState.canStart && !dispatcherState.running && !overheadState.running,
                 onRecord = {
-                    if (cpu.run.state.value.canStart && !dispatchers.state.value.running && !overhead.state.value.running) {
+                    if (cpu.run.state.value.canStart &&
+                        !dispatchers.state.value.running &&
+                        !overhead.state.value.running
+                    ) {
                         trace.record()
                     }
                 },
@@ -70,7 +79,10 @@ internal fun ArticleDemosScreen(
                 state = overheadState,
                 enabled = cpuState.canStart && !dispatcherState.running && !traceState.recording,
                 onStart = {
-                    if (cpu.run.state.value.canStart && !dispatchers.state.value.running && !trace.state.value.recording) {
+                    if (cpu.run.state.value.canStart &&
+                        !dispatchers.state.value.running &&
+                        !trace.state.value.recording
+                    ) {
                         overhead.start()
                     }
                 },

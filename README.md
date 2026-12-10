@@ -5,7 +5,7 @@
 [![AGP 9.2.1](https://img.shields.io/badge/AGP-9.2.1-blue.svg)](https://developer.android.com/build/releases/gradle-plugin)
 [![Kotlin 2.4.0](https://img.shields.io/badge/Kotlin-2.4.0-purple.svg)](https://kotlinlang.org/docs/whatsnew20.html)
 
-A hands-on lab for the article *Depurar rendimiento en Android con Perfetto y corrutinas: empieza por la traza*. It lets you investigate whether a burst of CPU-bound coroutines competes with the main thread for CPU. Start with the [Perfetto walkthrough](#perfetto-walkthrough) to capture the workload and test that hypothesis.
+A hands-on lab for the article *Debugging Android performance with Perfetto and Coroutines: Start with the trace*. It lets you investigate whether a burst of CPU-bound coroutines competes with the main thread for CPU. Start with the [Perfetto walkthrough](#perfetto-walkthrough) to capture the workload and test that hypothesis.
 
 ## 📱 What's in the app
 
